@@ -42,3 +42,6 @@ instance/
 
 # Documentation
 WEEK4_DOCKER.md
+
+#Downloaded Terraform binary archive
+terraform_1.17.1_linux_amd64.zip

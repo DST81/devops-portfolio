@@ -1,6 +1,16 @@
+import os
+
 from flask import Flask, jsonify, redirect, render_template, request, url_for
+from prometheus_flask_exporter import PrometheusMetrics
 
 app = Flask(__name__)
+
+metrics = PrometheusMetrics(app)
+metrics.info(
+    "library_info",
+    "Library application information",
+    version=os.environ.get("APP_VERSION", "1.0.0"),
+)
 
 books = []
 next_book_id = 1
@@ -327,4 +337,4 @@ def delete_book(book_id):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8000)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
