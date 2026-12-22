@@ -51,3 +51,22 @@ groups:
           summary: "High p95 request latency on Library"
           description: "95th percentile latency is {{ $value | humanizeDuration }} over the last 5 minutes (threshold 1s)."
           runbook_url: "docs/woche-09/runbooks/high-latency-p95.md"
+      - alert: LibraryHighLatencyP99
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum by (le, path) (
+              rate(flask_http_request_duration_seconds_bucket[5m])
+            )
+          ) > 2
+          and
+          sum by (path) (
+            rate(flask_http_request_duration_seconds_count[5m])
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Very high p99 latency on Library"
+          description: "The p99 latency for endpoint {{ $labels.path }} is above 2 seconds over the last 5 minutes."
+          runbook_url: "docs/woche-09/runbooks/high-latency-p99.md"
