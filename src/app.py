@@ -6,8 +6,11 @@ from prometheus_flask_exporter import PrometheusMetrics
 app = Flask(__name__)
 
 metrics = PrometheusMetrics(app)
-metrics.info("library_info", "Library application information",
-             version=os.environ.get("APP_VERSION", "1.0.0"))
+metrics.info(
+    "library_info",
+    "Library application information",
+    version=os.environ.get("APP_VERSION", "1.0.0"),
+)
 
 books = []
 next_book_id = 1
