@@ -12,8 +12,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      # "db" is the DNS name of the database container on the compose network.
-      DATABASE_URL: postgresql://library:${POSTGRES_PASSWORD:-changeme}@db:5432/library
+      PORT: 8000
+      DATABASE_URL: postgresql://library:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}@db:5432/library
       LOG_LEVEL: INFO
       # Safe to run several workers here: Postgres holds the shared state.
       GUNICORN_WORKERS: 2
@@ -27,7 +27,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: library
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the ignored .env file}
       POSTGRES_DB: library
     volumes:
       - db-data:/var/lib/postgresql/data

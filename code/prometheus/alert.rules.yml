@@ -1,0 +1,53 @@
+# Alerting rules for the Library application.
+
+
+groups:
+  - name: library-alerts
+    rules:
+      - alert: LibraryDown
+        expr: up{job="library"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Library target is not reachable"
+          description: "Prometheus has not been able to scrape {{ $labels.instance }} for more than 1 minute."
+          runbook_url: "docs/woche-09/runbooks/library-down.md"
+
+      # More than 5% of requests fail with a server error (5xx) over 5 minutes.
+      # 4xx are client errors and are deliberately excluded.
+      # When there is no traffic both sums are 0 and the result is NaN, so the
+      # alert stays silent - which is the behaviour we want.
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(flask_http_request_total{status=~"5.."}[5m]))
+            /
+            sum(rate(flask_http_request_total[5m]))
+          ) > 0.05
+          and
+          sum(rate(flask_http_request_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on Library"
+          description: "{{ $value | humanizePercentage }} of requests returned a 5xx status over the last 5 minutes (threshold 5%)."
+          runbook_url: "docs/woche-09/runbooks/high-error-rate.md"
+
+      # 95th percentile request latency above 1 second over 5 minutes.
+      # Estimated from the histogram buckets - see docs/02 for why this is
+      # an approximation, not an exact percentile.
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(flask_http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High p95 request latency on Library"
+          description: "95th percentile latency is {{ $value | humanizeDuration }} over the last 5 minutes (threshold 1s)."
+          runbook_url: "docs/woche-09/runbooks/high-latency-p95.md"

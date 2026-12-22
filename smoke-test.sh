@@ -88,7 +88,7 @@ cleanup() {
 
 trap cleanup EXIT
 
-# --- 1/5 liveness with cold-start backoff ------------------------------------
+# --- 1/6 liveness with cold-start backoff ------------------------------------
 
 echo "== 1/6 waiting for /health (tolerates a cold start) =="
 
@@ -113,7 +113,7 @@ done
 
 [ "$healthy" -eq 1 ] || fail "/health did not become healthy after ${HEALTH_RETRIES} attempts"
 
-# --- 2/5 readiness -----------------------------------------------------------
+# --- 2/6 readiness -----------------------------------------------------------
 
 echo "== 2/6 checking /ready =="
 raw="$(curl "${CURL_OPTS[@]}" -w $'\n%{http_code}' "${BASE_URL}/ready")" || fail "/ready request failed"
