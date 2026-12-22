@@ -1,6 +1,6 @@
 # MONITORING.md – Library
 
-Autor/in: `Daniela Studer` · Datum: `September 26 -Januar 27` · App-Version (`library_info`): `1.0.0`
+Autor/in: `Daniela Studer` · Datum: `22. Dezember 2026` · App-Version (`library_info`): `1.0.0`
 
 ## 1 – Dashboard-Dokumentation
 
@@ -104,7 +104,7 @@ Das Grafana-Dashboard **Library Overview** überwacht die HTTP-Anfragen, Serverf
 
 ## 3 – Eigene Alarmregel
 
-### Alarm: HighErrorRate
+### Bestehenden LaborRegel: HighErrorRate
 
 Die Alarmregel `HighErrorRate` überwacht den Anteil der HTTP-Anfragen, die mit einem Serverfehler (HTTP 5xx) enden.
 
@@ -149,6 +149,52 @@ HTTP-4xx-Fehler werden bewusst nicht berücksichtigt, da diese normalerweise auf
 
 **Zugehöriges Runbook:** `docs/woche-09/runbooks/high-error-rate.md`
 
+### Eigene zusätzliche Alarmregel: LibraryHighLatencyP99
+
+Die Alarmregel `LibraryHighLatencyP99` ist eine zusätzliche, symptombasierte Regel für die Library-Anwendung. Sie überwacht die p99-Antwortzeit pro Endpunkt und erkennt besonders langsame Anfragen.
+
+**Prometheus-Regel:**
+
+```yaml
+- alert: LibraryHighLatencyP99
+  expr: |
+    histogram_quantile(
+      0.99,
+      sum by (le, path) (
+        rate(flask_http_request_duration_seconds_bucket[5m])
+      )
+    ) > 2
+    and
+    sum by (path) (
+      rate(flask_http_request_duration_seconds_count[5m])
+    ) > 0.1
+  for: 5m
+  labels:
+    severity: warning
+  annotations:
+    summary: "Very high p99 latency on Library"
+    description: "The p99 latency for endpoint {{ $labels.path }} is above 2 seconds over the last 5 minutes."
+    runbook_url: "docs/woche-09/runbooks/high-latency-p99.md"
+```
+
+**Begründung:**
+
+Die Regel erkennt Endpunkte, bei denen die p99-Antwortzeit über 2 Sekunden liegt. Das bedeutet, dass die langsamsten 1 % der Anfragen besonders lange dauern.
+
+Die Schwelle von 2 Sekunden wurde gewählt, weil sie für die einfachen Buch- und Mitgliederfunktionen der Library-Anwendung eine deutlich erhöhte Antwortzeit darstellt.
+
+Die Wartezeit von 5 Minuten verhindert Alarme bei kurzfristigen Ausreissern. Die Mindest-Anfragerate von 0,1 Requests pro Sekunde pro Endpunkt reduziert Fehlalarme bei sehr geringem Traffic.
+
+**Runbook-Skizze:**
+
+1. **Alarm verstehen:** Prüfen, welcher Library-Endpunkt eine erhöhte p99-Latenz aufweist.
+2. **Alarm überprüfen:** Das Grafana-Panel „p99 Latency by Endpoint“ kontrollieren.
+3. **Logs untersuchen:** Mit `docker compose -f code/docker-compose.observability.yml logs web` nach Fehlern suchen.
+4. **Ursache untersuchen:** Betroffene API-Funktion, Ressourcenverbrauch und aktuelle Änderungen überprüfen.
+5. **Erfolg kontrollieren:** Prüfen, ob die p99-Latenz wieder unter 2 Sekunden fällt und der Alarm verschwindet.
+
+**Zugehöriges Runbook:** `docs/woche-09/runbooks/high-latency-p99.md`
+
 ## 4 – Trivy-Auswertung
 
 ### Container-Security-Scan mit Trivy
@@ -176,6 +222,16 @@ Die drei Findings wurden aufgrund ihrer betroffenen Systemkomponenten für eine 
 **Risikobewertung:**
 
 Die Library-Anwendung läuft als nicht privilegierter Benutzer `appuser` mit UID 10001. Die Anwendung verwendet keine SQLite-Datenbank und greift in ihrer normalen Anwendungslogik nicht auf Mount- oder systemd-homed-Funktionen zu. Dadurch ist die unmittelbare Angriffsfläche für einige der gemeldeten Schwachstellen eingeschränkt. Die Schwachstellen im Container-Image bleiben dennoch relevant.
+
+**Einzelbewertung der drei ausgewählten CVEs:**
+
+| CVE | Technischer Hintergrund und Bezug zur Library | Einschätzung und Massnahme |
+|---|---|---|
+| CVE-2026-76642 – util-linux | Die Schwachstelle betrifft die Mount-Verarbeitung in `libmount`. Unter bestimmten Voraussetzungen können fehlerhafte externe Mount-Helfer privilegierte Nachbearbeitungsschritte auslösen. Die Ausnutzung setzt unter anderem passende Mount-Konfigurationen voraus. Die Library-App führt selbst keine Mount-Operationen aus. | Das Risiko für die normale App-Funktion ist eingeschränkt. Da es sich um eine Schwachstelle mit möglicher lokaler Rechteausweitung handelt, soll das Basisimage aktualisiert werden, sobald ein passender Debian-Fix verfügbar ist. Bis dahin bleibt das Finding dokumentiert und wird bei neuen Scans überprüft. |
+| CVE-2026-119374 – libsqlite3-0 | Die Schwachstelle betrifft SQLite mit aktivierter FTS5-Erweiterung und Secure-Delete-Funktion. Eine speziell präparierte Datenbank mit beschädigtem FTS5-Index kann beim entsprechenden Löschvorgang einen Heap-Buffer-Overflow auslösen. Die Library-Anwendung verwendet in ihrer normalen Anwendungslogik keine SQLite-Datenbank. | Die unmittelbare Ausnutzbarkeit über die Library-Funktionen ist daher gering. Das Paket bleibt dennoch Bestandteil des Images und könnte von anderen Systemkomponenten verwendet werden. Empfehlung: Paket aktuell halten und bei neuen Trivy-Scans erneut bewerten. |
+| CVE-2026-16742 – libsystemd0 | Die Schwachstelle betrifft `systemd-homed`. Eine lokale, angemeldete Person kann unter bestimmten Voraussetzungen die fehlende Signaturprüfung bei der Verarbeitung von Home-Datensätzen ausnutzen, um lokale Rechte auszuweiten. Die Library verwendet keine systemd-homed-Funktionen und läuft als nicht privilegierter Benutzer. | Die Ausnutzbarkeit über die normale Library-Anwendung ist stark eingeschränkt. Die Schwachstelle sollte trotzdem im Basisimage beobachtet werden. Verfügbare Debian-Sicherheitsupdates sollen eingespielt werden. |
+
+Die Einschätzungen beziehen sich auf die beschriebene Anwendung und ihre normale Laufzeitumgebung. Sie bedeuten nicht, dass die betroffenen Pakete vollständig frei von Risiken sind.
 
 **Maßnahmen:**
 - Python-Abhängigkeiten und deren Sicherheitsstatus regelmäßig prüfen.
